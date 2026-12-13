@@ -156,9 +156,50 @@
       width: 2px; background: #91a0b4;
     }
     .elevator .doors {
-      position: absolute; inset: 4px;
-      background: linear-gradient(90deg, #b6c0cd 0 48%, #8d9bab 48% 52%, #b6c0cd 52% 100%);
+      position: absolute; inset: 4px; overflow: hidden;
+      background: #75879a;
       border-radius: 3px;
+    }
+    .elevator .doors::before, .elevator .doors::after {
+      content: "";
+      position: absolute; top: 0; bottom: 0; width: 50%;
+      background: linear-gradient(90deg, #b6c0cd, #98a6b5);
+      transition: transform .55s ease;
+      z-index: 4;
+    }
+    .elevator .doors::before { left: 0; border-right: 1px solid #7f8e9d; }
+    .elevator .doors::after { right: 0; border-left: 1px solid #7f8e9d; }
+    .elevator.open .doors::before { transform: translateX(-88%); }
+    .elevator.open .doors::after { transform: translateX(88%); }
+    .passenger-layer {
+      position: absolute; left: 4px; right: 4px; bottom: 2px;
+      height: 34px; display: flex; align-items: flex-end; gap: 1px;
+      pointer-events: none; z-index: 3;
+    }
+    .waiting-area {
+      position: absolute; left: calc(50% + 54px); width: 120px; height: 44px;
+      display: flex; align-items: flex-end; gap: 2px;
+      padding: 2px 4px; z-index: 2;
+    }
+    .person {
+      position: relative; width: 15px; height: 25px; flex: 0 0 15px;
+    }
+    .person-head {
+      position: absolute; left: 4px; top: 0; width: 8px; height: 8px;
+      border-radius: 50%; background: #d99b62; border: 1px solid rgba(80,62,48,.18);
+    }
+    .person-body {
+      position: absolute; left: 2px; bottom: 0; width: 12px; height: 16px;
+      border-radius: 5px 5px 2px 2px; background: var(--teal);
+      border: 1px solid rgba(22,124,119,.25);
+    }
+    .destination-tag {
+      position: absolute; left: 11px; top: -7px;
+      min-width: 16px; height: 16px; padding: 0 3px;
+      display: grid; place-items: center;
+      border-radius: 8px; background: #fff; color: var(--navy);
+      border: 1px solid #cbd4df; box-shadow: 0 2px 5px rgba(38,55,79,.12);
+      font-size: 8px; line-height: 1; font-weight: 900; z-index: 5;
     }
     .elevator-label {
       position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%);
@@ -271,7 +312,7 @@
       <div class="sim-body">
         <div class="floor-column" id="floorLabels"></div>
         <div class="shaft-area" id="shaft">
-          <div class="elevator" id="elevator"><div class="doors"></div><div class="elevator-label idle" id="elevatorLabel">Idle</div></div>
+          <div class="elevator" id="elevator"><div class="doors"></div><div class="passenger-layer" id="passengerLayer"></div><div class="elevator-label idle" id="elevatorLabel">Idle</div></div>
         </div>
       </div>
     </section>
@@ -320,6 +361,9 @@
       let timer = null;
       let stopping = false;
       let logEntries = 0;
+      let nextPersonId = 1;
+      const peopleWaiting = new Map();
+      const cabinPeople = [];
 
       const els = {
         floorPicker: document.getElementById('floorPicker'),
@@ -344,7 +388,8 @@
         directionLabel: document.getElementById('directionLabel'),
         statusText: document.getElementById('statusText'),
         log: document.getElementById('log'),
-        logCount: document.getElementById('logCount')
+        logCount: document.getElementById('logCount'),
+        passengerLayer: document.getElementById('passengerLayer')
       };
 
       function buildFloors() {
@@ -369,6 +414,12 @@
           line.className = 'floor-line';
           line.style.bottom = `${i * FLOOR_HEIGHT}px`;
           els.shaft.appendChild(line);
+
+          const waitingArea = document.createElement('div');
+          waitingArea.className = 'waiting-area';
+          waitingArea.dataset.waitingFloor = i + 1;
+          waitingArea.style.bottom = `${i * FLOOR_HEIGHT + 5}px`;
+          els.shaft.appendChild(waitingArea);
         }
       }
 
@@ -393,6 +444,7 @@
           addLog(`Already at floor ${floor}`, source);
           return;
         }
+        createWaitingPerson(currentFloor, floor);
         if (!requests.has(floor)) {
           requests.add(floor);
           addLog(`Request queued: floor ${floor}`, source);
@@ -410,6 +462,77 @@
         entry.innerHTML = `<span class="log-time">${elapsed}s</span><span><strong>${source}</strong> · ${message}</span>`;
         els.log.prepend(entry);
         els.logCount.textContent = `${logEntries} events`;
+      }
+
+      function makePersonElement(destination) {
+        const person = document.createElement('div');
+        person.className = 'person';
+        person.dataset.destination = destination;
+        person.innerHTML = '<span class="person-head"></span><span class="person-body"></span>';
+        const tag = document.createElement('span');
+        tag.className = 'destination-tag';
+        tag.textContent = destination;
+        person.appendChild(tag);
+        return person;
+      }
+
+      function createWaitingPerson(origin, destination) {
+        const person = {
+          id: nextPersonId++,
+          origin,
+          destination,
+          el: makePersonElement(destination)
+        };
+        if (!peopleWaiting.has(origin)) peopleWaiting.set(origin, []);
+        peopleWaiting.get(origin).push(person);
+        const area = document.querySelector(`[data-waiting-floor="${origin}"]`);
+        if (area) area.appendChild(person.el);
+        return person;
+      }
+
+      function clearPeople() {
+        peopleWaiting.clear();
+        document.querySelectorAll('.waiting-area').forEach(area => { area.innerHTML = ''; });
+        cabinPeople.splice(0, cabinPeople.length);
+        els.passengerLayer.innerHTML = '';
+        nextPersonId = 1;
+      }
+
+      function openDoorsAndService() {
+        const requestStop = requests.has(currentFloor);
+        const exits = cabinPeople.filter(person => person.destination === currentFloor);
+        exits.forEach(person => {
+          cabinPeople.splice(cabinPeople.indexOf(person), 1);
+          person.el.remove();
+        });
+
+        const boarding = peopleWaiting.get(currentFloor) || [];
+        peopleWaiting.delete(currentFloor);
+        boarding.forEach(person => {
+          person.el.remove();
+          cabinPeople.push(person);
+          els.passengerLayer.appendChild(person.el);
+          requests.add(person.destination);
+        });
+
+        const shouldStop = requests.has(currentFloor) || exits.length || boarding.length;
+        if (!shouldStop) return false;
+
+        requests.delete(currentFloor);
+        stopping = true;
+        els.elevator.classList.add('open');
+        els.statusText.textContent = `Doors open · floor ${currentFloor}`;
+        if (exits.length) addLog(`${exits.length} exited at floor ${currentFloor}`, 'Elevator');
+        if (boarding.length) addLog(`${boarding.length} boarded for floor ${boarding.map(person => person.destination).join(', ')}`, 'Elevator');
+        if (!exits.length && !boarding.length) addLog(`Stopped at floor ${currentFloor}`, 'Elevator');
+        served += requestStop ? 1 : exits.length;
+        updateUI();
+        window.setTimeout(() => {
+          els.elevator.classList.remove('open');
+          stopping = false;
+          updateUI();
+        }, 700);
+        return true;
       }
 
       function elevatorPosition() {
@@ -477,6 +600,8 @@
       }
 
       function step() {
+        if (stopping) return false;
+
         if (!requests.size) {
           direction = 0;
           stopping = false;
@@ -486,15 +611,7 @@
           return true;
         }
 
-        if (requests.has(currentFloor)) {
-          requests.delete(currentFloor);
-          served++;
-          stopping = true;
-          addLog(`Stopped and served floor ${currentFloor}`, 'Elevator');
-          updateUI();
-          setTimeout(() => { stopping = false; }, 200);
-          return false;
-        }
+        if (openDoorsAndService()) return false;
 
         if (direction === 0) chooseInitialDirection();
         if (!requestsAhead()) {
@@ -575,9 +692,11 @@
       });
       els.resetBtn.addEventListener('click', () => {
         stopRunning();
+        els.elevator.classList.remove('open');
         currentFloor = 1;
         direction = 0;
         requests.clear();
+        clearPeople();
         moves = 0;
         served = 0;
         stopping = false;
@@ -591,12 +710,17 @@
       });
       els.scenarioBtn.addEventListener('click', () => {
         stopRunning();
+        els.elevator.classList.remove('open');
+        clearPeople();
         requests.clear();
         currentFloor = 1;
         direction = 0;
         moves = 0;
         served = 0;
-        [3, 7, 11, 5, 9].forEach(floor => requests.add(floor));
+        [3, 7, 11, 5, 9].forEach(floor => {
+          requests.add(floor);
+          createWaitingPerson(1, floor);
+        });
         els.statusText.textContent = 'Sample scenario loaded';
         addLog('Sample route loaded: 3, 5, 7, 9, 11', 'Scenario');
         updateUI();
