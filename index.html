@@ -442,11 +442,11 @@
 
         if (direction > 0) {
           els.directionLabel.textContent = 'Direction · up';
-          els.elevatorLabel.textContent = '↑ 12';
+          els.elevatorLabel.textContent = `↑ ${currentFloor}`;
           els.elevatorLabel.className = 'elevator-label';
         } else if (direction < 0) {
           els.directionLabel.textContent = 'Direction · down';
-          els.elevatorLabel.textContent = '↓ 1';
+          els.elevatorLabel.textContent = `↓ ${currentFloor}`;
           els.elevatorLabel.className = 'elevator-label down';
         } else {
           els.directionLabel.textContent = 'Direction · idle';
