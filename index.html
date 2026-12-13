@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LOOK Elevator Simulator</title>
+  <style>
+    :root {
+      --ink: #182230;
+      --muted: #687386;
+      --paper: #f4f6fa;
+      --panel: #ffffff;
+      --line: #dde3ec;
+      --navy: #26374f;
+      --teal: #20a8a1;
+      --amber: #f2b84b;
+      --red: #df6a67;
+      --green: #58ad7a;
+      --shadow: 0 12px 34px rgba(31, 45, 68, .09);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .topbar {
+      height: 68px;
+      background: #fff;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 38px; height: 38px; border-radius: 10px;
+      display: grid; place-items: center;
+      background: var(--navy); color: #fff; font-weight: 800;
+    }
+    .brand h1 { margin: 0; font-size: 17px; letter-spacing: -.2px; }
+    .brand p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px;
+      color: var(--muted); font-size: 12px; background: #fafbfc;
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+    .app {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 22px 28px 32px;
+      display: grid;
+      grid-template-columns: 230px minmax(420px, 1fr) 320px;
+      gap: 18px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+    }
+    .panel-head {
+      height: 50px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .panel-head h2 { font-size: 13px; margin: 0; }
+    .eyebrow { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .11em; }
+
+    /* Left controls */
+    .controls { padding: 14px; }
+    .control-label { display: block; margin: 4px 0 8px; color: var(--muted); font-size: 11px; font-weight: 700; }
+    .floor-picker { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .floor-btn {
+      height: 38px; border: 1px solid var(--line); border-radius: 8px;
+      background: #fff; color: var(--ink); font-weight: 750;
+    }
+    .floor-btn:hover { border-color: var(--teal); background: #f2fbfa; }
+    .divider { height: 1px; background: var(--line); margin: 14px 0; }
+    .add-row { display: grid; grid-template-columns: 1fr 42px 42px; gap: 6px; margin-top: 8px; }
+    .primary-btn, .icon-btn, .secondary-btn {
+      height: 42px; border: 0; border-radius: 8px; font-weight: 800;
+    }
+    .primary-btn { background: var(--navy); color: #fff; }
+    .primary-btn:disabled { opacity: .55; cursor: not-allowed; }
+    .icon-btn { border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    .icon-btn.active { background: #fff7df; border-color: var(--amber); }
+    .secondary-btn { width: 100%; background: #fff; border: 1px solid var(--line); color: var(--ink); }
+    .secondary-btn + .secondary-btn { margin-top: 7px; }
+    .range-row { display: flex; align-items: center; gap: 10px; }
+    input[type="range"] { flex: 1; accent-color: var(--teal); }
+    #speedValue { min-width: 36px; font-size: 12px; color: var(--muted); text-align: right; }
+
+    /* Elevator shaft */
+    .sim-panel { min-height: 700px; overflow: hidden; }
+    .sim-body {
+      height: 650px;
+      display: grid;
+      grid-template-columns: 170px 1fr;
+      position: relative;
+    }
+    .floor-column { border-right: 1px solid var(--line); background: #fbfcfd; }
+    .floor-label {
+      height: 54px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 14px;
+      border-bottom: 1px solid #edf0f4;
+      color: var(--muted); font-size: 12px;
+    }
+    .floor-label:last-child { border-bottom: 0; }
+    .floor-number { color: var(--ink); font-size: 14px; font-weight: 800; }
+    .hall-requests { display: flex; gap: 4px; }
+    .hall-arrow {
+      width: 22px; height: 22px; border-radius: 6px;
+      display: grid; place-items: center;
+      border: 1px solid var(--line); background: #fff; color: #adb5c2;
+      font-size: 11px;
+    }
+    .hall-arrow.pending.up { background: #fff7df; border-color: var(--amber); color: #9a6817; }
+    .hall-arrow.pending.down { background: #edf8f7; border-color: var(--teal); color: #287c78; }
+    .shaft-area { position: relative; background: linear-gradient(90deg, #fff 0, #fff 49.8%, #f0f3f7 50%, #fff 50.2%, #fff 100%); }
+    .shaft-area::before {
+      content: "";
+      position: absolute;
+      left: 50%; top: 0; bottom: 0;
+      width: 92px; transform: translateX(-50%);
+      border-left: 1px solid #dfe5ed; border-right: 1px solid #dfe5ed;
+      background: rgba(235, 239, 245, .44);
+    }
+    .floor-line {
+      position: absolute; left: 0; right: 0; height: 1px;
+      background: rgba(220, 226, 236, .75);
+    }
+    .elevator {
+      position: absolute;
+      left: 50%; width: 76px; height: 44px;
+      transform: translateX(-50%);
+      border-radius: 8px 8px 5px 5px;
+      background: var(--navy);
+      border: 3px solid #1d2b40;
+      box-shadow: 0 8px 16px rgba(38,55,79,.18);
+      transition: bottom .55s cubic-bezier(.4, 0, .2, 1);
+      z-index: 3;
+    }
+    .elevator::before {
+      content: ""; position: absolute; left: 50%; top: 7px; bottom: 7px;
+      width: 2px; background: #91a0b4;
+    }
+    .elevator .doors {
+      position: absolute; inset: 4px;
+      background: linear-gradient(90deg, #b6c0cd 0 48%, #8d9bab 48% 52%, #b6c0cd 52% 100%);
+      border-radius: 3px;
+    }
+    .elevator-label {
+      position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%);
+      min-width: 54px; height: 24px; border-radius: 12px;
+      display: grid; place-items: center;
+      background: var(--teal); color: #fff;
+      font-size: 11px; font-weight: 850;
+      box-shadow: 0 4px 10px rgba(32,168,161,.2);
+    }
+    .elevator-label.down { background: var(--amber); color: #60420f; }
+    .elevator-label.idle { background: #98a2b1; }
+
+    /* Right info */
+    .right-stack { display: flex; flex-direction: column; gap: 18px; }
+    .metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
+    .metric { padding: 13px 10px; text-align: center; border-right: 1px solid var(--line); }
+    .metric:last-child { border-right: 0; }
+    .metric strong { display: block; font-size: 20px; }
+    .metric span { color: var(--muted); font-size: 10px; }
+    .queue { padding: 12px 14px 14px; min-height: 94px; }
+    .queue-title { display: flex; justify-content: space-between; margin-bottom: 9px; font-size: 11px; color: var(--muted); }
+    .queue-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .queue-chip {
+      min-width: 34px; height: 30px; padding: 0 8px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 7px; background: #edf8f7; border: 1px solid #badeda;
+      color: #287c78; font-size: 12px; font-weight: 800;
+    }
+    .queue-chip.serving { background: var(--navy); border-color: var(--navy); color: #fff; }
+    .algorithm { padding: 14px 16px 16px; }
+    .algo-row { display: flex; gap: 10px; margin: 9px 0; align-items: flex-start; }
+    .step-no {
+      width: 22px; height: 22px; flex: 0 0 22px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: #edf1f5; color: var(--navy); font-size: 10px; font-weight: 800;
+    }
+    .algo-row p { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .algo-row strong { font-size: 12px; }
+    .log-panel { height: 220px; }
+    .log { height: 168px; overflow-y: auto; padding: 8px 14px 12px; font-size: 11px; }
+    .log-entry { display: grid; grid-template-columns: 48px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid #f0f2f5; }
+    .log-time { color: #99a3b1; font-variant-numeric: tabular-nums; }
+    .log-entry strong { color: var(--navy); }
+
+    @media (max-width: 1050px) {
+      .app { grid-template-columns: 210px minmax(390px, 1fr); }
+      .right-stack { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
+      .log-panel { grid-column: 1 / -1; }
+    }
+    @media (max-width: 760px) {
+      .topbar { padding: 0 16px; }
+      .status-pill { display: none; }
+      .app { display: block; padding: 12px; }
+      .controls-panel { margin-bottom: 12px; }
+      .floor-picker { grid-template-columns: repeat(6, 1fr); }
+      .sim-panel { margin-bottom: 12px; }
+      .sim-body { height: 650px; grid-template-columns: 112px 1fr; }
+      .floor-label { padding: 0 8px; }
+      .right-stack { display: block; }
+      .info-panel { margin-bottom: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">↑↓</div>
+      <div>
+        <h1>Elevator Scheduler</h1>
+        <p>LOOK algorithm visualization</p>
+      </div>
+    </div>
+    <div class="status-pill"><span class="status-dot"></span><span id="statusText">System ready</span></div>
+  </header>
+
+  <main class="app">
+    <section class="panel controls-panel">
+      <div class="panel-head"><h2>Call elevator</h2><span class="eyebrow">12 floors</span></div>
+      <div class="controls">
+        <label class="control-label">Select destination</label>
+        <div class="floor-picker" id="floorPicker"></div>
+        <div class="divider"></div>
+        <label class="control-label">Add cabin request</label>
+        <div class="add-row">
+          <button class="primary-btn" id="addRequestBtn" disabled>Add floor</button>
+          <button class="icon-btn" id="clearSelectionBtn" title="Clear">×</button>
+        </div>
+        <div class="divider"></div>
+        <label class="control-label">Playback</label>
+        <button class="secondary-btn" id="startBtn">▶ Start simulation</button>
+        <button class="secondary-btn" id="stepBtn">Step forward</button>
+        <button class="secondary-btn" id="pauseBtn" disabled>Ⅱ Pause</button>
+        <div class="divider"></div>
+        <label class="control-label" for="speed">Simulation speed</label>
+        <div class="range-row">
+          <input id="speed" type="range" min="1" max="5" value="3">
+          <span id="speedValue">1.0×</span>
+        </div>
+        <div class="divider"></div>
+        <button class="secondary-btn" id="scenarioBtn">Load sample scenario</button>
+        <button class="secondary-btn" id="resetBtn">Reset simulation</button>
+      </div>
+    </section>
+
+    <section class="panel sim-panel">
+      <div class="panel-head">
+        <h2>Building view</h2>
+        <span class="eyebrow" id="directionLabel">Direction · idle</span>
+      </div>
+      <div class="sim-body">
+        <div class="floor-column" id="floorLabels"></div>
+        <div class="shaft-area" id="shaft">
+          <div class="elevator" id="elevator"><div class="doors"></div><div class="elevator-label idle" id="elevatorLabel">Idle</div></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="right-stack">
+      <section class="panel info-panel">
+        <div class="metric-grid">
+          <div class="metric"><strong id="currentFloor">1</strong><span>Current floor</span></div>
+          <div class="metric"><strong id="movesCount">0</strong><span>Moves</span></div>
+          <div class="metric"><strong id="servedCount">0</strong><span>Served</span></div>
+        </div>
+        <div class="queue">
+          <div class="queue-title"><span>Pending requests</span><span id="queueCount">0 total</span></div>
+          <div class="queue-list" id="queueList"><span style="color:#a0a8b5;font-size:11px">No requests</span></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>LOOK algorithm</h2><span class="eyebrow">Sweep</span></div>
+        <div class="algorithm">
+          <div class="algo-row"><span class="step-no">1</span><div><strong>Choose direction</strong><p>Continue in the current direction while requests remain ahead.</p></div></div>
+          <div class="algo-row"><span class="step-no">2</span><div><strong>Service on the way</strong><p>Stop at matching floors during the sweep.</p></div></div>
+          <div class="algo-row"><span class="step-no">3</span><div><strong>Reverse at the edge</strong><p>Turn around only after the final request ahead is reached.</p></div></div>
+        </div>
+      </section>
+
+      <section class="panel log-panel">
+        <div class="panel-head"><h2>Event log</h2><span class="eyebrow" id="logCount">0 events</span></div>
+        <div class="log" id="log"></div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    (() => {
+      const MIN_FLOOR = 1;
+      const MAX_FLOOR = 12;
+      const FLOOR_HEIGHT = 54;
+      let currentFloor = 1;
+      let direction = 0;
+      let requests = new Set();
+      let selectedFloor = null;
+      let moves = 0;
+      let served = 0;
+      let running = false;
+      let timer = null;
+      let stopping = false;
+      let logEntries = 0;
+
+      const els = {
+        floorPicker: document.getElementById('floorPicker'),
+        floorLabels: document.getElementById('floorLabels'),
+        shaft: document.getElementById('shaft'),
+        elevator: document.getElementById('elevator'),
+        elevatorLabel: document.getElementById('elevatorLabel'),
+        addRequestBtn: document.getElementById('addRequestBtn'),
+        clearSelectionBtn: document.getElementById('clearSelectionBtn'),
+        startBtn: document.getElementById('startBtn'),
+        stepBtn: document.getElementById('stepBtn'),
+        pauseBtn: document.getElementById('pauseBtn'),
+        resetBtn: document.getElementById('resetBtn'),
+        scenarioBtn: document.getElementById('scenarioBtn'),
+        speed: document.getElementById('speed'),
+        speedValue: document.getElementById('speedValue'),
+        currentFloor: document.getElementById('currentFloor'),
+        movesCount: document.getElementById('movesCount'),
+        servedCount: document.getElementById('servedCount'),
+        queueCount: document.getElementById('queueCount'),
+        queueList: document.getElementById('queueList'),
+        directionLabel: document.getElementById('directionLabel'),
+        statusText: document.getElementById('statusText'),
+        log: document.getElementById('log'),
+        logCount: document.getElementById('logCount')
+      };
+
+      function buildFloors() {
+        els.floorPicker.innerHTML = '';
+        els.floorLabels.innerHTML = '';
+        for (let floor = 12; floor >= 1; floor--) {
+          const btn = document.createElement('button');
+          btn.className = 'floor-btn';
+          btn.textContent = floor;
+          btn.dataset.floor = floor;
+          btn.addEventListener('click', () => selectFloor(floor));
+          els.floorPicker.appendChild(btn);
+
+          const label = document.createElement('div');
+          label.className = 'floor-label';
+          label.dataset.floor = floor;
+          label.innerHTML = `<span class="floor-number">${floor}</span><div class="hall-requests"><span class="hall-arrow up" data-up="${floor}">↑</span><span class="hall-arrow down" data-down="${floor}">↓</span></div>`;
+          els.floorLabels.appendChild(label);
+        }
+        for (let i = 0; i < 12; i++) {
+          const line = document.createElement('div');
+          line.className = 'floor-line';
+          line.style.bottom = `${i * FLOOR_HEIGHT}px`;
+          els.shaft.appendChild(line);
+        }
+      }
+
+      function selectFloor(floor) {
+        selectedFloor = floor;
+        document.querySelectorAll('.floor-btn').forEach(btn => {
+          btn.classList.toggle('active', Number(btn.dataset.floor) === floor);
+        });
+        els.addRequestBtn.disabled = false;
+        els.addRequestBtn.textContent = `Add floor ${floor}`;
+      }
+
+      function clearSelection() {
+        selectedFloor = null;
+        els.addRequestBtn.disabled = true;
+        els.addRequestBtn.textContent = 'Add floor';
+        document.querySelectorAll('.floor-btn').forEach(btn => btn.classList.remove('active'));
+      }
+
+      function addRequest(floor, source = 'Cabin') {
+        if (floor === currentFloor) {
+          addLog(`Already at floor ${floor}`, source);
+          return;
+        }
+        if (!requests.has(floor)) {
+          requests.add(floor);
+          addLog(`Request queued: floor ${floor}`, source);
+        } else {
+          addLog(`Floor ${floor} already queued`, source);
+        }
+        updateUI();
+      }
+
+      function addLog(message, source = 'System') {
+        logEntries++;
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        const elapsed = String(Math.floor(logEntries * 0.8)).padStart(2, '0');
+        entry.innerHTML = `<span class="log-time">${elapsed}s</span><span><strong>${source}</strong> · ${message}</span>`;
+        els.log.prepend(entry);
+        els.logCount.textContent = `${logEntries} events`;
+      }
+
+      function elevatorPosition() {
+        const bottom = (currentFloor - 1) * FLOOR_HEIGHT + 5;
+        els.elevator.style.bottom = `${bottom}px`;
+        els.currentFloor.textContent = currentFloor;
+      }
+
+      function updateUI() {
+        elevatorPosition();
+        els.movesCount.textContent = moves;
+        els.servedCount.textContent = served;
+        const sorted = [...requests].sort((a, b) => a - b);
+        els.queueCount.textContent = `${sorted.length} total`;
+        els.queueList.innerHTML = sorted.length ? '' : '<span style="color:#a0a8b5;font-size:11px">No requests</span>';
+        sorted.forEach(floor => {
+          const chip = document.createElement('span');
+          chip.className = `queue-chip${floor === currentFloor ? ' serving' : ''}`;
+          chip.textContent = floor;
+          els.queueList.appendChild(chip);
+        });
+
+        document.querySelectorAll('.hall-arrow').forEach(el => el.classList.remove('pending', 'up', 'down'));
+        sorted.forEach(floor => {
+          const up = document.querySelector(`[data-up="${floor}"]`);
+          const down = document.querySelector(`[data-down="${floor}"]`);
+          if (up) up.classList.add('pending', 'up');
+          if (down) down.classList.add('pending', 'down');
+        });
+
+        if (direction > 0) {
+          els.directionLabel.textContent = 'Direction · up';
+          els.elevatorLabel.textContent = '↑ 12';
+          els.elevatorLabel.className = 'elevator-label';
+        } else if (direction < 0) {
+          els.directionLabel.textContent = 'Direction · down';
+          els.elevatorLabel.textContent = '↓ 1';
+          els.elevatorLabel.className = 'elevator-label down';
+        } else {
+          els.directionLabel.textContent = 'Direction · idle';
+          els.elevatorLabel.textContent = 'Idle';
+          els.elevatorLabel.className = 'elevator-label idle';
+        }
+
+        els.pauseBtn.disabled = !running;
+        els.startBtn.disabled = running;
+      }
+
+      function requestsAhead() {
+        return direction > 0
+          ? [...requests].some(floor => floor > currentFloor)
+          : direction < 0
+            ? [...requests].some(floor => floor < currentFloor)
+            : false;
+      }
+
+      function chooseInitialDirection() {
+        if (!requests.size) return 0;
+        const above = [...requests].filter(floor => floor > currentFloor).length;
+        const below = [...requests].filter(floor => floor < currentFloor).length;
+        if (above && !below) direction = 1;
+        else if (below && !above) direction = -1;
+        else if (above && below) direction = currentFloor <= 6 ? 1 : -1;
+        else direction = [...requests][0] > currentFloor ? 1 : -1;
+      }
+
+      function step() {
+        if (!requests.size) {
+          direction = 0;
+          stopping = false;
+          stopRunning();
+          els.statusText.textContent = 'All requests served';
+          updateUI();
+          return true;
+        }
+
+        if (requests.has(currentFloor)) {
+          requests.delete(currentFloor);
+          served++;
+          stopping = true;
+          addLog(`Stopped and served floor ${currentFloor}`, 'Elevator');
+          updateUI();
+          setTimeout(() => { stopping = false; }, 200);
+          return false;
+        }
+
+        if (direction === 0) chooseInitialDirection();
+        if (!requestsAhead()) {
+          direction *= -1;
+          if (direction !== 0) addLog(`No requests ahead; reversing ${direction > 0 ? 'up' : 'down'}`, 'LOOK');
+        }
+
+        if (requestsAhead() || [...requests].some(floor => floor !== currentFloor)) {
+          const nextFloor = direction > 0 ? currentFloor + 1 : currentFloor - 1;
+          if (nextFloor >= MIN_FLOOR && nextFloor <= MAX_FLOOR) {
+            currentFloor = nextFloor;
+            moves++;
+            els.statusText.textContent = `Moving ${direction > 0 ? 'up' : 'down'} · floor ${currentFloor}`;
+            updateUI();
+            return false;
+          }
+        }
+
+        direction = -direction;
+        updateUI();
+        return false;
+      }
+
+      function delay() {
+        return 1250 - (Number(els.speed.value) - 1) * 260;
+      }
+
+      function startRunning() {
+        if (running) return;
+        if (!requests.size) {
+          addLog('Add at least one request', 'System');
+          return;
+        }
+        running = true;
+        els.statusText.textContent = 'Simulation running';
+        updateUI();
+        step();
+        timer = setInterval(() => {
+          if (!running) return;
+          step();
+          if (!requests.size) stopRunning();
+        }, delay());
+      }
+
+      function stopRunning() {
+        running = false;
+        if (timer) clearInterval(timer);
+        timer = null;
+        updateUI();
+      }
+
+      els.addRequestBtn.addEventListener('click', () => {
+        if (selectedFloor !== null) {
+          addRequest(selectedFloor);
+          clearSelection();
+        }
+      });
+      els.clearSelectionBtn.addEventListener('click', clearSelection);
+      els.startBtn.addEventListener('click', startRunning);
+      els.pauseBtn.addEventListener('click', () => {
+        stopRunning();
+        els.statusText.textContent = 'Simulation paused';
+      });
+      els.stepBtn.addEventListener('click', () => {
+        if (running) stopRunning();
+        step();
+      });
+      els.speed.addEventListener('input', () => {
+        const values = ['0.5×', '0.75×', '1.0×', '1.5×', '2.0×'];
+        els.speedValue.textContent = values[Number(els.speed.value) - 1];
+        if (running) {
+          clearInterval(timer);
+          timer = setInterval(() => {
+            step();
+            if (!requests.size) stopRunning();
+          }, delay());
+        }
+      });
+      els.resetBtn.addEventListener('click', () => {
+        stopRunning();
+        currentFloor = 1;
+        direction = 0;
+        requests.clear();
+        moves = 0;
+        served = 0;
+        stopping = false;
+        els.log.innerHTML = '';
+        logEntries = 0;
+        els.logCount.textContent = '0 events';
+        els.statusText.textContent = 'System ready';
+        clearSelection();
+        addLog('Simulation reset', 'System');
+        updateUI();
+      });
+      els.scenarioBtn.addEventListener('click', () => {
+        stopRunning();
+        requests.clear();
+        currentFloor = 1;
+        direction = 0;
+        moves = 0;
+        served = 0;
+        [3, 7, 11, 5, 9].forEach(floor => requests.add(floor));
+        els.statusText.textContent = 'Sample scenario loaded';
+        addLog('Sample route loaded: 3, 5, 7, 9, 11', 'Scenario');
+        updateUI();
+      });
+
+      buildFloors();
+      addLog('System ready', 'System');
+      updateUI();
+    })();
+  </script>
+</body>
+</html>
